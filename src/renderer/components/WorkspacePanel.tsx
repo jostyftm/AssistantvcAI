@@ -5,12 +5,14 @@ import {
   Copy,
   Image as ImageIcon,
   Loader2,
+  Plus,
   Sparkles,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
 import type { CapturedImage, OcrMode, OcrResult } from '../../shared/types';
 import { QUICK_PROMPT_PRESETS } from '../promptPresets';
+import { ContextPanel } from './ContextPanel';
 
 interface WorkspacePanelProps {
   mode: OcrMode;
@@ -29,6 +31,18 @@ interface WorkspacePanelProps {
   onCopyText: () => Promise<void>;
   onDropImage: (image: CapturedImage) => void;
   onOpenSettings: () => void;
+  contextText: string;
+  contextCaptureCount: number;
+  autoAppendToContext: boolean;
+  sendContextWithCapture: boolean;
+  onContextChange: (value: string) => void;
+  onToggleAutoAppend: (enabled: boolean) => void;
+  onToggleSendWithCapture: (enabled: boolean) => void;
+  onAppendResultToContext: () => void;
+  onRunContext: (instruction: string) => void;
+  onReplaceContextWithResult: () => void;
+  onCopyContext: () => Promise<void>;
+  onClearContext: () => void;
 }
 
 export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({
@@ -47,10 +61,23 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({
   onTextChange,
   onCopyText,
   onDropImage,
-  onOpenSettings
+  onOpenSettings,
+  contextText,
+  contextCaptureCount,
+  autoAppendToContext,
+  sendContextWithCapture,
+  onContextChange,
+  onToggleAutoAppend,
+  onToggleSendWithCapture,
+  onAppendResultToContext,
+  onRunContext,
+  onReplaceContextWithResult,
+  onCopyContext,
+  onClearContext
 }) => {
   const [zoomed, setZoomed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [addedToContext, setAddedToContext] = useState(false);
   const [promptSaved, setPromptSaved] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -65,6 +92,13 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({
     await onSaveDefaultPrompt();
     setPromptSaved(true);
     setTimeout(() => setPromptSaved(false), 1800);
+  };
+
+  const handleAddToContext = () => {
+    if (!extractedText.trim()) return;
+    onAppendResultToContext();
+    setAddedToContext(true);
+    setTimeout(() => setAddedToContext(false), 1500);
   };
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
@@ -177,6 +211,22 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({
         </div>
       )}
 
+      <ContextPanel
+        contextText={contextText}
+        captureCount={contextCaptureCount}
+        autoAppend={autoAppendToContext}
+        sendWithCapture={sendContextWithCapture}
+        isProcessing={isExtracting}
+        hasExtractedText={Boolean(extractedText.trim())}
+        onContextChange={onContextChange}
+        onToggleAutoAppend={onToggleAutoAppend}
+        onToggleSendWithCapture={onToggleSendWithCapture}
+        onRunContext={onRunContext}
+        onReplaceWithResult={onReplaceContextWithResult}
+        onCopyContext={onCopyContext}
+        onClearContext={onClearContext}
+      />
+
       <div className="split-grid">
         <div
           className={`pane ${isDragOver ? 'pane-dragover' : ''}`}
@@ -243,6 +293,17 @@ export const WorkspacePanel: React.FC<WorkspacePanelProps> = ({
             </div>
 
             <div className="pane-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-compact"
+                onClick={handleAddToContext}
+                disabled={!extractedText.trim() || isExtracting}
+                title="Agregar este texto al contexto acumulado"
+              >
+                {addedToContext ? <Check size={14} /> : <Plus size={14} />}
+                <span>{addedToContext ? 'Añadido' : 'Contexto'}</span>
+              </button>
+
               <button
                 type="button"
                 className="btn btn-secondary btn-compact"

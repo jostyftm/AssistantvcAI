@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Maximize2,
+  Plus,
   Settings,
   ShieldCheck,
   ShieldOff,
@@ -28,6 +29,7 @@ import type {
   OcrResult
 } from '../../shared/types';
 import { QUICK_PROMPT_PRESETS } from '../promptPresets';
+import { ContextPanel } from './ContextPanel';
 
 interface FloatingWidgetProps {
   expanded: boolean;
@@ -60,6 +62,18 @@ interface FloatingWidgetProps {
   onExtract: () => void;
   onTextChange: (text: string) => void;
   onCopyText: () => Promise<void>;
+  contextText: string;
+  contextCaptureCount: number;
+  autoAppendToContext: boolean;
+  sendContextWithCapture: boolean;
+  onContextChange: (value: string) => void;
+  onToggleAutoAppend: (enabled: boolean) => void;
+  onToggleSendWithCapture: (enabled: boolean) => void;
+  onAppendResultToContext: () => void;
+  onRunContext: (instruction: string) => void;
+  onReplaceContextWithResult: () => void;
+  onCopyContext: () => Promise<void>;
+  onClearContext: () => void;
 }
 
 export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
@@ -92,9 +106,22 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
   onToggleAutoRun,
   onExtract,
   onTextChange,
-  onCopyText
+  onCopyText,
+  contextText,
+  contextCaptureCount,
+  autoAppendToContext,
+  sendContextWithCapture,
+  onContextChange,
+  onToggleAutoAppend,
+  onToggleSendWithCapture,
+  onAppendResultToContext,
+  onRunContext,
+  onReplaceContextWithResult,
+  onCopyContext,
+  onClearContext
 }) => {
   const [copied, setCopied] = useState(false);
+  const [addedToContext, setAddedToContext] = useState(false);
   const [promptSaved, setPromptSaved] = useState(false);
   const [hideInputSection, setHideInputSection] = useState(false);
   const resultCardRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +150,13 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
     await onSaveDefaultPrompt();
     setPromptSaved(true);
     setTimeout(() => setPromptSaved(false), 1800);
+  };
+
+  const handleAddToContext = () => {
+    if (!extractedText.trim()) return;
+    onAppendResultToContext();
+    setAddedToContext(true);
+    setTimeout(() => setAddedToContext(false), 1500);
   };
 
   const hasResult = Boolean(extractedText.trim() || lastResult);
@@ -377,6 +411,23 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
             </>
           )}
 
+          <ContextPanel
+            compact
+            contextText={contextText}
+            captureCount={contextCaptureCount}
+            autoAppend={autoAppendToContext}
+            sendWithCapture={sendContextWithCapture}
+            isProcessing={isExtracting}
+            hasExtractedText={Boolean(extractedText.trim())}
+            onContextChange={onContextChange}
+            onToggleAutoAppend={onToggleAutoAppend}
+            onToggleSendWithCapture={onToggleSendWithCapture}
+            onRunContext={onRunContext}
+            onReplaceWithResult={onReplaceContextWithResult}
+            onCopyContext={onCopyContext}
+            onClearContext={onClearContext}
+          />
+
           <div
             ref={resultCardRef}
             className={`floating-result-card ${hasResult ? 'result-card-ready' : ''}`}
@@ -410,6 +461,16 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
                     <Eraser size={13} />
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-compact"
+                  onClick={handleAddToContext}
+                  disabled={!extractedText.trim() || isExtracting}
+                  title="Agregar este texto al contexto acumulado"
+                >
+                  {addedToContext ? <Check size={13} /> : <Plus size={13} />}
+                  <span>{addedToContext ? 'Añadido' : 'Contexto'}</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-compact"

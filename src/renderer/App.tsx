@@ -24,6 +24,44 @@ import { HistorySidebar } from './components/HistorySidebar';
 import { SettingsModal } from './components/SettingsModal';
 import { SnipOverlay } from './components/SnipOverlay';
 import { WorkspacePanel } from './components/WorkspacePanel';
+import { appendTextToContext } from './utils/contextBuilder';
+
+const CONTEXT_DRAFT_STORAGE_KEY = 'assistant-ocr:context-draft';
+
+interface StoredContextDraft {
+  contextText: string;
+  captureCount: number;
+  autoAppend: boolean;
+  sendWithCapture: boolean;
+}
+
+function loadContextDraft(): StoredContextDraft {
+  try {
+    const raw = window.localStorage.getItem(CONTEXT_DRAFT_STORAGE_KEY);
+    if (!raw) {
+      return {
+        contextText: '',
+        captureCount: 0,
+        autoAppend: false,
+        sendWithCapture: true
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<StoredContextDraft>;
+    return {
+      contextText: typeof parsed.contextText === 'string' ? parsed.contextText : '',
+      captureCount: typeof parsed.captureCount === 'number' ? parsed.captureCount : 0,
+      autoAppend: Boolean(parsed.autoAppend),
+      sendWithCapture: parsed.sendWithCapture !== false
+    };
+  } catch {
+    return {
+      contextText: '',
+      captureCount: 0,
+      autoAppend: false,
+      sendWithCapture: true
+    };
+  }
+}
 
 const DEFAULT_SETTINGS: AppSettings = {
   hasApiKey: false,
@@ -66,7 +104,51 @@ const MainWorkspace: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [returnToFloatingAfterSettings, setReturnToFloatingAfterSettings] = useState(false);
+  const [contextDraft, setContextDraft] = useState<StoredContextDraft>(() => loadContextDraft());
   const isExtractingRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CONTEXT_DRAFT_STORAGE_KEY, JSON.stringify(contextDraft));
+    } catch {
+      // Ignore storage quota or serialization errors.
+    }
+  }, [contextDraft]);
+
+  const handleContextChange = useCallback((value: string) => {
+    setContextDraft((prev) => ({ ...prev, contextText: value }));
+  }, []);
+
+  const handleToggleAutoAppend = useCallback((enabled: boolean) => {
+    setContextDraft((prev) => ({ ...prev, autoAppend: enabled }));
+  }, []);
+
+  const handleToggleSendWithCapture = useCallback((enabled: boolean) => {
+    setContextDraft((prev) => ({ ...prev, sendWithCapture: enabled }));
+  }, []);
+
+  const handleAppendToContext = useCallback((textToAppend: string) => {
+    const trimmed = textToAppend.trim();
+    if (!trimmed) return;
+    setContextDraft((prev) => {
+      const nextCount = prev.captureCount + 1;
+      return {
+        ...prev,
+        captureCount: nextCount,
+        contextText: appendTextToContext(prev.contextText, trimmed, nextCount)
+      };
+    });
+  }, []);
+
+  const handleClearContext = useCallback(() => {
+    setContextDraft((prev) => ({ ...prev, contextText: '', captureCount: 0 }));
+  }, []);
+
+  const handleReplaceContextWithResult = useCallback(() => {
+    const trimmed = extractedText.trim();
+    if (!trimmed) return;
+    setContextDraft((prev) => ({ ...prev, contextText: trimmed, captureCount: 1 }));
+  }, [extractedText]);
 
   const refreshHistory = useCallback(async () => {
     const items = await window.ocrApi.listHistory();
@@ -114,11 +196,18 @@ const MainWorkspace: React.FC = () => {
           mode,
           model,
           customPrompt: mode === 'custom' ? customPrompt : undefined,
+          contextText:
+            contextDraft.sendWithCapture && contextDraft.contextText.trim()
+              ? contextDraft.contextText.trim()
+              : undefined,
           source: targetImage.source
         });
         setExtractedText(result.text);
         setLastResult(result);
         setActiveHistoryId(result.historyItemId);
+        if (contextDraft.autoAppend && result.text.trim()) {
+          handleAppendToContext(result.text);
+        }
         await refreshHistory();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Error al extraer el texto.');
@@ -128,7 +217,57 @@ const MainWorkspace: React.FC = () => {
         setIsExtracting(false);
       }
     },
-    [customPrompt, mode, model, refreshHistory]
+    [
+      contextDraft.autoAppend,
+      contextDraft.contextText,
+      contextDraft.sendWithCapture,
+      customPrompt,
+      handleAppendToContext,
+      mode,
+      model,
+      refreshHistory
+    ]
+  );
+
+  const handleRunContext = useCallback(
+    async (instruction: string) => {
+      if (isExtractingRef.current) return;
+      if (!settings.hasApiKey) {
+        setError('Falta configurar tu GEMINI_API_KEY en Ajustes.');
+        return;
+      }
+      if (!contextDraft.contextText.trim()) {
+        setError('El contexto está vacío. Agrega texto o capturas antes de procesar.');
+        return;
+      }
+      if (!instruction.trim()) {
+        setError('Escribe una instrucción para procesar el contexto.');
+        return;
+      }
+
+      isExtractingRef.current = true;
+      setError(null);
+      setRetryStatus(null);
+      setIsExtracting(true);
+      try {
+        const result = await window.ocrApi.runContextPrompt({
+          contextText: contextDraft.contextText.trim(),
+          instruction: instruction.trim(),
+          model
+        });
+        setExtractedText(result.text);
+        setLastResult(result);
+        setActiveHistoryId(result.historyItemId);
+        await refreshHistory();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Error al procesar el contexto.');
+      } finally {
+        isExtractingRef.current = false;
+        setRetryStatus(null);
+        setIsExtracting(false);
+      }
+    },
+    [contextDraft.contextText, model, refreshHistory, settings.hasApiKey]
   );
 
   const acceptCapturedImage = useCallback(
@@ -267,7 +406,7 @@ const MainWorkspace: React.FC = () => {
       setImage({
         dataUrl: item.thumbnailDataUrl,
         mimeType: 'image/png',
-        source: item.source
+        source: item.source === 'context' ? 'file' : item.source
       });
     }
   };
@@ -362,6 +501,18 @@ const MainWorkspace: React.FC = () => {
         onExtract={handleExtract}
         onTextChange={setExtractedText}
         onCopyText={() => window.ocrApi.writeClipboardText(extractedText)}
+        contextText={contextDraft.contextText}
+        contextCaptureCount={contextDraft.captureCount}
+        autoAppendToContext={contextDraft.autoAppend}
+        sendContextWithCapture={contextDraft.sendWithCapture}
+        onContextChange={handleContextChange}
+        onToggleAutoAppend={handleToggleAutoAppend}
+        onToggleSendWithCapture={handleToggleSendWithCapture}
+        onAppendResultToContext={() => handleAppendToContext(extractedText)}
+        onRunContext={handleRunContext}
+        onReplaceContextWithResult={handleReplaceContextWithResult}
+        onCopyContext={() => window.ocrApi.writeClipboardText(contextDraft.contextText)}
+        onClearContext={handleClearContext}
       />
     );
   }
@@ -486,6 +637,18 @@ const MainWorkspace: React.FC = () => {
           onCopyText={() => window.ocrApi.writeClipboardText(extractedText)}
           onDropImage={acceptCapturedImage}
           onOpenSettings={() => setSettingsOpen(true)}
+          contextText={contextDraft.contextText}
+          contextCaptureCount={contextDraft.captureCount}
+          autoAppendToContext={contextDraft.autoAppend}
+          sendContextWithCapture={contextDraft.sendWithCapture}
+          onContextChange={handleContextChange}
+          onToggleAutoAppend={handleToggleAutoAppend}
+          onToggleSendWithCapture={handleToggleSendWithCapture}
+          onAppendResultToContext={() => handleAppendToContext(extractedText)}
+          onRunContext={handleRunContext}
+          onReplaceContextWithResult={handleReplaceContextWithResult}
+          onCopyContext={() => window.ocrApi.writeClipboardText(contextDraft.contextText)}
+          onClearContext={handleClearContext}
         />
       </main>
 

@@ -16,8 +16,11 @@
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+  cursor: default !important;
 }
 
 html,
@@ -66,7 +69,7 @@ body,
   font-weight: 500;
   color: var(--text);
   background: var(--surface-alt);
-  cursor: pointer;
+  cursor: default;
   transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
@@ -76,7 +79,7 @@ body,
 
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 .btn-primary {
@@ -125,7 +128,7 @@ body,
   background: none;
   border: none;
   color: var(--primary);
-  cursor: pointer;
+  cursor: default;
   padding: 0;
   font-size: 12px;
   font-weight: 600;
@@ -167,7 +170,7 @@ body,
 }
 
 .form-field textarea {
-  resize: vertical;
+  resize: none;
   line-height: 1.45;
 }
 
@@ -242,7 +245,7 @@ body,
   background: var(--bg);
   border-radius: 8px;
   padding: 9px 10px;
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -269,7 +272,7 @@ body,
   background: none;
   border: none;
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: default;
   padding: 2px;
   display: inline-flex;
 }
@@ -513,7 +516,7 @@ body,
 .snip-overlay {
   position: fixed;
   inset: 0;
-  cursor: crosshair;
+  cursor: default;
   user-select: none;
   overflow: hidden;
 }
@@ -556,7 +559,7 @@ body,
   padding: 4px 10px;
   background: var(--surface-alt);
   color: var(--text);
-  cursor: pointer;
+  cursor: default;
   font-size: 12px;
 }
 
@@ -945,13 +948,13 @@ body,
   gap: 5px;
   font-size: 11.5px;
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: default;
   user-select: none;
 }
 
 .floating-autorun-toggle input {
   accent-color: var(--accent);
-  cursor: pointer;
+  cursor: default;
 }
 
 .floating-prompt-box,
@@ -982,7 +985,7 @@ body,
 
 .floating-prompt-input {
   width: 100%;
-  resize: vertical;
+  resize: none;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
@@ -1013,7 +1016,7 @@ body,
   border-radius: 999px;
   padding: 3px 9px;
   font-size: 11px;
-  cursor: pointer;
+  cursor: default;
 }
 
 .preset-chip:hover {
@@ -1030,4 +1033,141 @@ body,
 .text-warning {
   color: #fbbf24;
   font-size: 12px;
+}
+
+/* Accumulated Context Panel */
+.context-panel {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.context-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text);
+  cursor: default;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.context-header:hover {
+  background: rgba(30, 41, 59, 0.75);
+}
+
+.context-header-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.context-icon {
+  color: #60a5fa;
+  flex-shrink: 0;
+}
+
+.context-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.context-active-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.context-header-chevron {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.context-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.context-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.context-textarea {
+  width: 100%;
+  resize: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-family: 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  outline: none;
+  cursor: default;
+}
+
+.context-textarea:focus {
+  border-color: var(--primary);
+}
+
+.context-prompt-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.context-instruction-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  cursor: default;
+}
+
+.context-instruction-input:focus {
+  border-color: var(--primary);
+}
+
+.context-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.context-actions-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
