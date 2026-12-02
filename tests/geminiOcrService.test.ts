@@ -3,7 +3,7 @@ import {
   computeBackoffDelayMs,
   GeminiOcrService
 } from '../src/main/services/geminiOcrService';
-import { buildOcrPrompt, parseDataUrl } from '../src/main/utils/ocrPrompts';
+import { buildContextPrompt, buildOcrPrompt, parseDataUrl } from '../src/main/utils/ocrPrompts';
 
 const SAMPLE_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
@@ -21,6 +21,17 @@ describe('ocrPrompts', () => {
     expect(custom).toBe('Resume en 3 puntos');
     expect(new Set([plain, markdown, table, custom]).size).toBe(4);
     expect(() => buildOcrPrompt('custom', '   ')).toThrow(/prompt personalizado/);
+
+    const withContext = buildOcrPrompt('plain', undefined, '  Tabla de clientes previa  ');
+    expect(withContext).toContain('Contexto acumulado previamente');
+    expect(withContext).toContain('Tabla de clientes previa');
+    expect(withContext).toContain(plain);
+
+    const contextOnly = buildContextPrompt('Captura 1\nCaptura 2', 'Resume todo');
+    expect(contextOnly).toContain('Captura 1\nCaptura 2');
+    expect(contextOnly).toContain('Resume todo');
+    expect(() => buildContextPrompt('   ', 'Resume')).toThrow(/contexto está vacío/);
+    expect(() => buildContextPrompt('Algo', '   ')).toThrow(/instrucción/);
   });
 
   it('parses base64 data URLs and rejects invalid ones', () => {
@@ -232,5 +243,75 @@ describe('GeminiOcrService', () => {
 
     expect(generateContent).toHaveBeenCalledTimes(5);
     expect(sleep.mock.calls.map((c) => c[0])).toEqual([1000, 2000, 4000, 8000]);
+  });
+
+  it('includes accumulated contextText when extracting an image and processes text-only context requests', async () => {
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: 'Respuesta contextualizada' })
+      .mockResolvedValueOnce({ text: 'Contexto consolidado' });
+
+    const service = new GeminiOcrService(() => ({ models: { generateContent } }));
+
+    const imageResult = await service.extractTextFromImage('valid-key', {
+      dataUrl: SAMPLE_PNG_DATA_URL,
+      mimeType: 'image/png',
+      mode: 'custom',
+      model: 'gemini-3.8-flash',
+      customPrompt: 'Responde la pregunta de la captura',
+      contextText: '[Captura #1]\nDefinición previa de arquitectura'
+    });
+
+    expect(imageResult.text).toBe('Respuesta contextualizada');
+    const firstCallParts = generateContent.mock.calls[0][0].contents[0].parts;
+    expect(firstCallParts).toHaveLength(2);
+    expect(firstCallParts[1].text).toContain('Definición previa de arquitectura');
+    expect(firstCallParts[1].text).toContain('Responde la pregunta de la captura');
+
+    const contextResult = await service.processContext('valid-key', {
+      contextText: '[Captura #1]\nA\n\n---\n\n[Captura #2]\nB',
+      instruction: 'Genera un resumen unificado',
+      model: 'gemini-3.1-pro'
+    });
+
+    expect(contextResult.text).toBe('Contexto consolidado');
+    expect(contextResult.model).toBe('gemini-3.1-pro');
+    expect(contextResult.mode).toBe('custom');
+    const secondCallParts = generateContent.mock.calls[1][0].contents[0].parts;
+    expect(secondCallParts).toHaveLength(1);
+    expect(secondCallParts[0].text).toContain('[Captura #1]');
+    expect(secondCallParts[0].text).toContain('Genera un resumen unificado');
+  });
+
+  it('retries transient 503 errors on processContext without retrying empty context validation', async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const generateContent = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('503 Service Unavailable'))
+      .mockResolvedValueOnce({ text: 'Listo tras reintento' });
+
+    const service = new GeminiOcrService(
+      () => ({ models: { generateContent } }),
+      { sleep, jitterRatio: 0, baseDelayMs: 500, maxAttempts: 5 }
+    );
+
+    await expect(
+      service.processContext('valid-key', {
+        contextText: '   ',
+        instruction: 'Resume',
+        model: 'gemini-3.8-flash'
+      })
+    ).rejects.toThrow(/contexto está vacío/);
+    expect(generateContent).not.toHaveBeenCalled();
+
+    const recovered = await service.processContext('valid-key', {
+      contextText: 'Texto acumulado',
+      instruction: 'Resume',
+      model: 'gemini-3.8-flash'
+    });
+
+    expect(recovered.text).toBe('Listo tras reintento');
+    expect(recovered.attempts).toBe(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
   });
 });
