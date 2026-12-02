@@ -113,6 +113,21 @@ Los artefactos `x64` se generan en la carpeta `release/`:
 > - Si `electron-builder` muestra un error de permisos al crear enlaces simbólicos (`Cannot create symbolic link` al extraer `winCodeSign`), ejecuta PowerShell **como Administrador** o activa el **Modo para desarrolladores** en Windows.
 > - Cierra cualquier instancia abierta de **Assistant OCR** antes de ejecutar `npm run dist:win` para evitar bloqueos en `release/`.
 
+### Publicar un Release automático con GitHub Actions
+
+El repositorio incluye el workflow [`.github/workflows/release.yml`](./.github/workflows/release.yml) que compila y publica automáticamente los ejecutables `.exe` en un runner `windows-latest`:
+
+1. Actualiza el campo `"version"` en [`package.json`](./package.json) (por ejemplo `"0.1.0"`) y haz commit en `main`.
+2. Crea y sube el tag correspondiente (`v` + versión):
+
+   ```bash
+   git tag v0.1.0
+   git push origin main
+   git push origin v0.1.0
+   ```
+
+3. GitHub Actions ejecutará `npm run typecheck`, `npm test`, `npm run build` y `electron-builder --win`, y publicará el Release con ambos `.exe` adjuntos. También puedes lanzar una compilación de prueba sin crear Release desde la pestaña **Actions → Release Windows → Run workflow**.
+
 ---
 
 ## Scripts disponibles
