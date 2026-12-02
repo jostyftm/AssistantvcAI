@@ -13,7 +13,10 @@ import {
 import type {
   AppSettings,
   CapturedImage,
+  ContextRequest,
+  HistoryItem,
   OcrRequest,
+  OcrResult,
   OcrStatusEvent,
   SaveSettingsInput,
   WindowMode,
@@ -505,16 +508,70 @@ function registerIpcHandlers(storage: StorageService): void {
     return captureFromFile(mainWindow);
   });
 
+  const emitRetryStatus = ({
+    attempt,
+    maxAttempts,
+    delayMs,
+    reason
+  }: {
+    attempt: number;
+    maxAttempts: number;
+    delayMs: number;
+    reason: string;
+  }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const nextAttempt = attempt + 1;
+      const eventPayload: OcrStatusEvent = {
+        phase: 'retrying',
+        attempt: nextAttempt,
+        maxAttempts,
+        delayMs,
+        message: `Error ${reason}. Reintentando (${nextAttempt}/${maxAttempts}) en ${(delayMs / 1000).toFixed(1)}s...`
+      };
+      mainWindow.webContents.send('ocr:status', eventPayload);
+    }
+  };
+
+  const requireApiKey = (): string => {
+    const { apiKey } = storage.resolveApiKey();
+    if (!apiKey) {
+      throw new Error(
+        'No hay una API Key de Gemini configurada. Abre Ajustes para agregarla.'
+      );
+    }
+    return apiKey;
+  };
+
+  const finalizeGeminiResult = async (
+    result: OcrResult,
+    source: HistoryItem['source'],
+    customPrompt?: string,
+    thumbnailDataUrl?: string
+  ): Promise<OcrResult> => {
+    const settings = storage.getSettings();
+    if (settings.autoCopyToClipboard && result.text) {
+      await clipboard.writeText(result.text);
+    }
+
+    const historyItem = storage.addHistoryItem({
+      mode: result.mode,
+      model: result.model,
+      source,
+      text: result.text,
+      customPrompt,
+      thumbnailDataUrl
+    });
+
+    return {
+      ...result,
+      historyItemId: historyItem.id
+    };
+  };
+
   ipcMain.handle(
     'ocr:extract',
     async (_event, request: OcrRequest & { source?: CapturedImage['source'] }) => {
-      const { apiKey } = storage.resolveApiKey();
-      if (!apiKey) {
-        throw new Error(
-          'No hay una API Key de Gemini configurada. Abre Ajustes para agregarla.'
-        );
-      }
-
+      const apiKey = requireApiKey();
       const settings = storage.getSettings();
       const customPrompt = request.customPrompt ?? settings.customPrompt;
 
@@ -524,42 +581,26 @@ function registerIpcHandlers(storage: StorageService): void {
           ...request,
           customPrompt
         },
-        {
-          onRetry: ({ attempt, maxAttempts, delayMs, reason }) => {
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              const nextAttempt = attempt + 1;
-              const eventPayload: OcrStatusEvent = {
-                phase: 'retrying',
-                attempt: nextAttempt,
-                maxAttempts,
-                delayMs,
-                message: `Error ${reason}. Reintentando (${nextAttempt}/${maxAttempts}) en ${(delayMs / 1000).toFixed(1)}s...`
-              };
-              mainWindow.webContents.send('ocr:status', eventPayload);
-            }
-          }
-        }
+        { onRetry: emitRetryStatus }
       );
 
-      if (settings.autoCopyToClipboard && result.text) {
-        await clipboard.writeText(result.text);
-      }
-
-      const historyItem = storage.addHistoryItem({
-        mode: result.mode,
-        model: result.model,
-        source: request.source ?? 'file',
-        text: result.text,
-        customPrompt: request.mode === 'custom' ? customPrompt : undefined,
-        thumbnailDataUrl: buildHistoryThumbnail(request.dataUrl)
-      });
-
-      return {
-        ...result,
-        historyItemId: historyItem.id
-      };
+      return finalizeGeminiResult(
+        result,
+        request.source ?? 'file',
+        request.mode === 'custom' ? customPrompt : undefined,
+        buildHistoryThumbnail(request.dataUrl)
+      );
     }
   );
+
+  ipcMain.handle('ocr:run-context', async (_event, request: ContextRequest) => {
+    const apiKey = requireApiKey();
+    const result = await ocrService.processContext(apiKey, request, {
+      onRetry: emitRetryStatus
+    });
+
+    return finalizeGeminiResult(result, 'context', request.instruction);
+  });
 
   ipcMain.handle('clipboard:write-text', async (_event, text: string) => {
     await clipboard.writeText(text);

@@ -19,9 +19,15 @@ const OCR_PROMPTS: Record<Exclude<OcrMode, 'custom'>, string> = {
 };
 
 /**
- * Returns the specialized OCR instruction prompt for a given output mode.
+ * Returns the specialized OCR instruction prompt for a given output mode,
+ * optionally prefixed with accumulated user context.
  */
-export function buildOcrPrompt(mode: OcrMode, customPrompt?: string): string {
+export function buildOcrPrompt(
+  mode: OcrMode,
+  customPrompt?: string,
+  contextText?: string
+): string {
+  let basePrompt: string;
   if (mode === 'custom') {
     const trimmed = (customPrompt ?? '').trim();
     if (!trimmed) {
@@ -29,9 +35,50 @@ export function buildOcrPrompt(mode: OcrMode, customPrompt?: string): string {
         'Escribe un prompt personalizado o configúralo en Ajustes antes de ejecutar.'
       );
     }
-    return trimmed;
+    basePrompt = trimmed;
+  } else {
+    basePrompt = OCR_PROMPTS[mode];
   }
-  return OCR_PROMPTS[mode];
+
+  const trimmedContext = (contextText ?? '').trim();
+  if (!trimmedContext) {
+    return basePrompt;
+  }
+
+  return [
+    'Contexto acumulado previamente (de capturas de pantalla y notas del usuario):',
+    '"""',
+    trimmedContext,
+    '"""',
+    '',
+    'Usa el contexto anterior como referencia para procesar la nueva imagen.',
+    basePrompt
+  ].join('\n');
+}
+
+/**
+ * Builds a text-only Gemini prompt from accumulated context and a user instruction.
+ */
+export function buildContextPrompt(contextText: string, instruction: string): string {
+  const trimmedContext = contextText.trim();
+  if (!trimmedContext) {
+    throw new Error('El contexto está vacío. Agrega texto o capturas antes de procesar.');
+  }
+
+  const trimmedInstruction = instruction.trim();
+  if (!trimmedInstruction) {
+    throw new Error('Escribe una instrucción para procesar el contexto.');
+  }
+
+  return [
+    'Contexto acumulado:',
+    '"""',
+    trimmedContext,
+    '"""',
+    '',
+    'Instrucción:',
+    trimmedInstruction
+  ].join('\n');
 }
 
 /**

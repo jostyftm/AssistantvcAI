@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   CapturedImage,
+  ContextRequest,
   CropRect,
   OcrApi,
   OcrRequest,
@@ -17,6 +18,8 @@ const api: OcrApi = {
   captureFromFile: () => ipcRenderer.invoke('capture:from-file'),
   extractText: (request: OcrRequest & { source?: CapturedImage['source'] }) =>
     ipcRenderer.invoke('ocr:extract', request),
+  runContextPrompt: (request: ContextRequest) =>
+    ipcRenderer.invoke('ocr:run-context', request),
   writeClipboardText: (text: string) => ipcRenderer.invoke('clipboard:write-text', text),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (input: SaveSettingsInput) => ipcRenderer.invoke('settings:save', input),

@@ -1,5 +1,11 @@
-import type { GeminiModel, OcrRequest, OcrResult } from '../../shared/types';
-import { buildOcrPrompt, parseDataUrl } from '../utils/ocrPrompts';
+import type {
+  ContextRequest,
+  GeminiModel,
+  OcrMode,
+  OcrRequest,
+  OcrResult
+} from '../../shared/types';
+import { buildContextPrompt, buildOcrPrompt, parseDataUrl } from '../utils/ocrPrompts';
 
 export interface GeminiClientLike {
   models: {
@@ -53,7 +59,9 @@ const NON_RETRYABLE_PATTERNS = [
   'no longer available',
   'invalid_argument',
   'formato de imagen inválido',
-  'prompt personalizado'
+  'prompt personalizado',
+  'contexto está vacío',
+  'instrucción para procesar'
 ];
 
 const RETRYABLE_PATTERNS = [
@@ -242,15 +250,64 @@ export class GeminiOcrService {
     request: OcrRequest,
     retryOverrides: RetryOptions = {}
   ): Promise<OcrResult> {
+    const { mimeType, base64 } = parseDataUrl(request.dataUrl);
+    const effectiveMime = request.mimeType || mimeType;
+    const prompt = buildOcrPrompt(request.mode, request.customPrompt, request.contextText);
+
+    return this.generateWithRetry(
+      apiKey,
+      request.model,
+      [
+        {
+          inlineData: {
+            mimeType: effectiveMime,
+            data: base64
+          }
+        },
+        {
+          text: prompt
+        }
+      ],
+      request.mode,
+      retryOverrides
+    );
+  }
+
+  /**
+   * Processes accumulated context text with a user instruction via Gemini,
+   * reusing the same retry/backoff policy.
+   */
+  async processContext(
+    apiKey: string,
+    request: ContextRequest,
+    retryOverrides: RetryOptions = {}
+  ): Promise<OcrResult> {
+    const prompt = buildContextPrompt(request.contextText, request.instruction);
+    return this.generateWithRetry(
+      apiKey,
+      request.model,
+      [{ text: prompt }],
+      'custom',
+      retryOverrides
+    );
+  }
+
+  private async generateWithRetry(
+    apiKey: string,
+    model: GeminiModel,
+    parts: Array<
+      | { inlineData: { mimeType: string; data: string } }
+      | { text: string }
+    >,
+    mode: OcrMode,
+    retryOverrides: RetryOptions = {}
+  ): Promise<OcrResult> {
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
       throw new Error('Falta configurar la API Key de Gemini. Ábrela en Ajustes o define GEMINI_API_KEY.');
     }
 
-    const { mimeType, base64 } = parseDataUrl(request.dataUrl);
-    const effectiveMime = request.mimeType || mimeType;
-    const effectiveModel = normalizeModelId(request.model);
-    const prompt = buildOcrPrompt(request.mode, request.customPrompt);
+    const effectiveModel = normalizeModelId(model);
     const startedAt = Date.now();
 
     const options = { ...this.defaultRetryOptions, ...retryOverrides };
@@ -269,17 +326,7 @@ export class GeminiOcrService {
           contents: [
             {
               role: 'user',
-              parts: [
-                {
-                  inlineData: {
-                    mimeType: effectiveMime,
-                    data: base64
-                  }
-                },
-                {
-                  text: prompt
-                }
-              ]
+              parts
             }
           ]
         });
@@ -287,7 +334,7 @@ export class GeminiOcrService {
         const extracted = (response.text ?? '').trim();
         return {
           text: extracted,
-          mode: request.mode,
+          mode,
           model: effectiveModel,
           durationMs: Date.now() - startedAt,
           attempts: attempt

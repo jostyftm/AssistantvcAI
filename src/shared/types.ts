@@ -41,6 +41,13 @@ export interface OcrRequest {
   mode: OcrMode;
   model: GeminiModel;
   customPrompt?: string;
+  contextText?: string;
+}
+
+export interface ContextRequest {
+  contextText: string;
+  instruction: string;
+  model: GeminiModel;
 }
 
 export interface OcrResult {
@@ -65,7 +72,7 @@ export interface HistoryItem {
   createdAt: string;
   mode: OcrMode;
   model: GeminiModel;
-  source: CapturedImage['source'];
+  source: CapturedImage['source'] | 'context';
   text: string;
   customPrompt?: string;
   thumbnailDataUrl?: string;
@@ -103,6 +110,7 @@ export interface OcrApi {
   captureFromClipboard: () => Promise<CapturedImage | null>;
   captureFromFile: () => Promise<CapturedImage | null>;
   extractText: (request: OcrRequest & { source?: CapturedImage['source'] }) => Promise<OcrResult>;
+  runContextPrompt: (request: ContextRequest) => Promise<OcrResult>;
   writeClipboardText: (text: string) => Promise<void>;
   getSettings: () => Promise<AppSettings>;
   saveSettings: (input: SaveSettingsInput) => Promise<AppSettings>;
