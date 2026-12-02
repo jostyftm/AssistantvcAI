@@ -1,6 +1,6 @@
 {
   "name": "assistant-vc-ocr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Asistente de escritorio en Electron para capturar imágenes y extraer texto (OCR) con Gemini",
   "main": "dist-electron/main/index.js",
