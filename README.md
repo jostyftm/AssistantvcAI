@@ -2,6 +2,22 @@
 
 Aplicación de escritorio para **Windows** (compatible en desarrollo con macOS y Linux) construida con **Electron + TypeScript + React**, diseñada para capturar regiones de la pantalla, pegar imágenes desde el portapapeles o abrir archivos locales y extraer texto o analizar imágenes mediante la API multimodal de **Google Gemini** (`@google/genai`).
 
+> 📘 **[Manual de uso paso a paso (con guía visual)](./docs/MANUAL_DE_USO.md)** — Consulta aquí cómo instalar el `.exe`, configurar tu API Key, usar el widget flotante, prompts personalizados, historial y el modo oculto para videollamadas.
+
+---
+
+## Descarga directa para usuarios (Windows `.exe`)
+
+Si solo quieres usar la aplicación sin instalar Node.js ni compilar código:
+
+1. Descarga la última versión desde **[GitHub Releases](https://github.com/jostyftm/AssistantvcAI/releases/latest)**:
+   - **`Assistant OCR 0.1.0.exe` (Portable):** abre la aplicación directamente con doble clic, sin instalación.
+   - **`Assistant OCR Setup 0.1.0.exe` (Instalador):** instala la aplicación en Windows y crea accesos directos.
+2. Si aparece la ventana de **Windows Defender SmartScreen** (*"Windows protegió su PC"*), haz clic en **Más información → Ejecutar de todas formas**.
+3. Al abrir la app, entra en **Ajustes** (ícono de engranaje) y agrega tu API Key de [Google AI Studio](https://aistudio.google.com/).
+
+Para ver cada pantalla y función explicada en detalle, revisa el **[Manual de uso](./docs/MANUAL_DE_USO.md)**.
+
 ---
 
 ## Características
@@ -114,12 +130,15 @@ Los artefactos `x64` se generan en la carpeta `release/`:
 ## Estructura del proyecto
 
 ```text
+docs/
+├── MANUAL_DE_USO.md  # Manual completo para usuarios finales con guía visual
+└── images/           # Capturas referenciadas por el manual
 src/
-├── main/        # Proceso principal de Electron, IPC, captura, almacenamiento y OCR
-├── preload/     # Puente seguro contextBridge (OcrApi)
-├── renderer/    # Interfaz React (widget flotante, vista completa, recorte, ajustes)
-└── shared/      # Tipos compartidos entre Main, Preload y Renderer
-tests/           # Pruebas unitarias (Vitest)
+├── main/             # Proceso principal de Electron, IPC, captura, almacenamiento y OCR
+├── preload/          # Puente seguro contextBridge (OcrApi)
+├── renderer/         # Interfaz React (widget flotante, vista completa, recorte, ajustes)
+└── shared/           # Tipos compartidos entre Main, Preload y Renderer
+tests/                # Pruebas unitarias (Vitest)
 ```
 
 ### Flujo opcional de desarrollo desde WSL2 hacia Windows
